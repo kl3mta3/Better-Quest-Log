@@ -1,0 +1,10 @@
+## Interface: 120000, 120001, 120005, 16001
+## Title: BetterQuestLog
+## Version: 1.0.0
+## SavedVariables: BetterQuestLogDB
+## IconTexture: Interface\Icons\INV_Misc_Book_08
+## AddonCompartmentFunc: BetterQuestLog_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: BetterQuestLog_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: BetterQuestLog_OnAddonCompartmentLeave
+
+BetterQuestLog.lua
