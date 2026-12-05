@@ -26,6 +26,7 @@ local defaults = {
 	alwaysMap = false,
 	minimapAngle = 200,
 	minimapHide = false,
+	hideMapQuestLog = true,
 }
 
 local db
@@ -712,6 +713,50 @@ end
 local function DockSoon()
 	DockMap()
 	if C_Timer and C_Timer.After then C_Timer.After(0, DockMap) end
+end
+
+local function KeepMapQuestLogClosed()
+	return db and db.replaceKey and db.hideMapQuestLog
+end
+
+local function ForgetMapQuestLogOpen()
+	if not KeepMapQuestLogClosed() then return end
+	local ok, value = pcall(GetCVar, "questLogOpen")
+	if ok and value ~= nil and value ~= "0" then pcall(SetCVar, "questLogOpen", "0") end
+end
+
+local function CloseMapQuestLog()
+	if not KeepMapQuestLogClosed() then return end
+	ForgetMapQuestLogOpen()
+	local map = WorldMapFrame
+	if not (map and map:IsShown()) or InCombatLockdown() then return end
+	if map.IsMaximized and map:IsMaximized() then return end
+	local shown
+	if map.IsSidePanelShown then
+		shown = map:IsSidePanelShown()
+	elseif map.QuestLog then
+		shown = map.QuestLog:IsShown()
+	end
+	if not shown then return end
+	if map.HandleUserActionCloseSidePanel then
+		map:HandleUserActionCloseSidePanel()
+	elseif map.HandleUserActionToggleSidePanel then
+		map:HandleUserActionToggleSidePanel()
+	else
+		return
+	end
+	if map.SidePanelToggle and map.SidePanelToggle.Refresh then map.SidePanelToggle:Refresh() end
+	if mapDocked then DockMap() end
+end
+
+local function HookMapQuestLog()
+	local map = WorldMapFrame
+	if not map or map.bqlQuestLogHooked then return end
+	map.bqlQuestLogHooked = true
+	map:HookScript("OnShow", function()
+		if C_Timer and C_Timer.After then C_Timer.After(0, CloseMapQuestLog) else CloseMapQuestLog() end
+	end)
+	map:HookScript("OnHide", ForgetMapQuestLogOpen)
 end
 
 local function ToggleDockedMap()
@@ -1802,6 +1847,7 @@ local function SetEnabled(on)
 	lastKeySignature = nil
 	ApplyKeyOverride()
 	if not on and main and main:IsShown() then main:Hide() end
+	if on then CloseMapQuestLog() end
 	Print(on and "enabled. Your quest log key opens BetterQuestLog." or "disabled. Your quest log key opens the normal quest log.")
 end
 
@@ -1913,7 +1959,7 @@ end
 
 local function CreateSettings()
 	local s = CreateFrame("Frame", "BetterQuestLogSettings", UIParent, "BasicFrameTemplateWithInset")
-	s:SetSize(380, 312)
+	s:SetSize(380, 338)
 	s:SetFrameStrata("DIALOG")
 	s:SetClampedToScreen(true)
 	s:SetMovable(true)
@@ -1995,8 +2041,14 @@ local function CreateSettings()
 		UpdateMinimapButton()
 	end)
 
+	local mapLogCheck = MakeToggle(s, "Keep the map's own quest log closed", 16, -288, function(self)
+		db.hideMapQuestLog = self:GetChecked() and true or false
+		if db.hideMapQuestLog then CloseMapQuestLog() end
+	end)
+
 	s:SetScript("OnShow", function()
 		minimapCheck:SetChecked(not db.minimapHide)
+		mapLogCheck:SetChecked(db.hideMapQuestLog)
 		edit:SetText(db.lfgTemplate or defaults.lfgTemplate)
 		edit:SetCursorPosition(0)
 		syncSide()
@@ -2056,6 +2108,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "PLAYER_LOGIN" then
 		ApplyKeyOverride()
 		CreateMinimapButton()
+		HookMapQuestLog()
+		ForgetMapQuestLogOpen()
 	elseif event == "UPDATE_BINDINGS" then
 		ApplyKeyOverride()
 	elseif event == "PLAYER_REGEN_ENABLED" then
